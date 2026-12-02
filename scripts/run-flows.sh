@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Installs $APP_DIR/*.app on simulator $UDID and runs every Maestro flow in $FLOWS once per
-# variant, as one Maestro suite per variant (each Maestro start reinstalls its driver, ~40s).
+# variant, as one Maestro suite per variant (each Maestro start costs ~1 min).
 # Never stops early: every flow runs in every variant, and every result is recorded.
 #
 # Output, in $OUT/<variant>/:
@@ -53,7 +53,9 @@ for variant in "${variants[@]}"; do
     --predicate "process == \"$executable\"" > "$dir/app.log" 2>&1 &
   logger=$!
 
-  (cd "$dir" && maestro --device "$UDID" test \
+  # The first suite installs Maestro's XCTest driver; later suites reuse it.
+  [[ $variant == "${variants[0]}" ]] && driver=--reinstall-driver || driver=--no-reinstall-driver
+  (cd "$dir" && maestro --device "$UDID" test "$driver" \
     --format junit --output "$dir/report.xml" \
     --test-output-dir "$dir" \
     --debug-output "$dir" \
