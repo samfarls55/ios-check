@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# Builds the Expo app in the current directory for the iOS simulator, unsigned, with the
+# JS bundle embedded (Release), into $APP_DIR/<Name>.app.
+#
+#   build.sh prebuild   generate ios/ (CocoaPods restore runs between these two steps)
+#   build.sh compile    pod install + xcodebuild
+#   build.sh embed      the native app came from cache: bundle the current JS into it
+set -euo pipefail
+
+log="$OUT/build"
+mkdir -p "$log"
+
+case "$1" in
+  prebuild)
+    npx expo prebuild --platform ios --no-install
+    # Let Xcode compile through ccache, whose cache survives between runs.
+    jq '. + {"apple.ccacheEnabled": "true"}' ios/Podfile.properties.json > "$RUNNER_TEMP/props.json"
+    mv "$RUNNER_TEMP/props.json" ios/Podfile.properties.json
+    command -v ccache > /dev/null || brew install --quiet ccache
+    ;;
+
+  compile)
+    start=$SECONDS
+    (cd ios && pod install) > "$log/pod-install.log" 2>&1 || { tail -80 "$log/pod-install.log"; exit 1; }
+    pods=$((SECONDS - start))
+
+    workspace=$(ls -d ios/*.xcworkspace | head -1)
+    scheme=$(basename "$workspace" .xcworkspace)
+    ccache --zero-stats > /dev/null
+    start=$SECONDS
+    if ! xcodebuild build \
+      -workspace "$workspace" \
+      -scheme "$scheme" \
+      -configuration Release \
+      -sdk iphonesimulator \
+      -destination 'generic/platform=iOS Simulator' \
+      -derivedDataPath "$RUNNER_TEMP/derived" \
+      ARCHS=arm64 \
+      CODE_SIGNING_ALLOWED=NO \
+      COMPILER_INDEX_STORE_ENABLE=NO \
+      > "$log/xcodebuild.log" 2>&1; then
+      grep -E 'error:|BUILD FAILED' "$log/xcodebuild.log" | head -40
+      tail -60 "$log/xcodebuild.log"
+      exit 1
+    fi
+    xcode=$((SECONDS - start))
+    ccache --show-stats > "$log/ccache.txt" || true
+
+    rm -rf "$APP_DIR"
+    mkdir -p "$APP_DIR"
+    cp -R "$RUNNER_TEMP"/derived/Build/Products/Release-iphonesimulator/*.app "$APP_DIR/"
+    echo "Native build: pod install ${pods}s, xcodebuild ${xcode}s, ccache $(grep -m1 -i 'hit' "$log/ccache.txt" | tr -s ' ')" |
+      tee "$log/summary.txt"
+    ;;
+
+  embed)
+    app=$(ls -d "$APP_DIR"/*.app | head -1)
+    entry=$(node -e "require('expo/scripts/resolveAppEntry')" "$PWD" ios absolute)
+    start=$SECONDS
+    # Hermes runs plain JS as well as bytecode, so the bundle needs no hermesc here.
+    rm -rf "$app/assets" "$app/main.jsbundle"
+    npx expo export:embed \
+      --platform ios \
+      --dev false \
+      --reset-cache \
+      --entry-file "$entry" \
+      --bundle-output "$app/main.jsbundle" \
+      --assets-dest "$app" \
+      > "$log/export-embed.log" 2>&1 || { tail -60 "$log/export-embed.log"; exit 1; }
+    echo "Native build from cache; JS bundle embedded in $((SECONDS - start))s" | tee "$log/summary.txt"
+    ;;
+
+  *)
+    echo "usage: build.sh prebuild|compile|embed" >&2
+    exit 2
+    ;;
+esac
