@@ -99,8 +99,7 @@ jobs:
               .then((f) => console.log(f.hash));")
           # Read all of xcodebuild's output: piping it into head kills it with a broken pipe.
           xcode=$(xcodebuild -version)
-          xcode=$(echo "${xcode%%$'
-'*}" | tr -d ' ')
+          xcode=$(head -n 1 <<< "$xcode" | tr -d ' ')
           script=$(shasum -a 256 "$IOS_CHECK/build.sh" | cut -c1-12)
           echo "app=ios-check-app-$ImageOS-$xcode-$fingerprint-$script" >> "$GITHUB_OUTPUT"
           echo "fingerprint=$fingerprint" >> "$GITHUB_OUTPUT"
