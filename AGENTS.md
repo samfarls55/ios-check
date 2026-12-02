@@ -66,3 +66,14 @@ The app must use npm (`package-lock.json`).
    ```
 
 A change that breaks callers (renamed input, new required input, changed artifact layout) gets a new major tag, `v2`, and each caller is updated to it.
+
+## Gotchas
+
+Each of these cost a run to find. Keep them true when you change the scripts.
+
+- Inside a reusable workflow, `github.job_workflow_sha` is empty. Check the scripts out at `job.workflow_sha` from `job.workflow_repository`, or callers silently run `main` instead of their pinned tag.
+- A cold build takes about 35 min on the 3-core runner, so the job timeout is 60. Lower it and a run whose steps all pass gets cancelled.
+- The cold build is fast only because of the build settings in `build.sh` (dwarf, `-O0`/`-Onone`, singlefile, arm64 only, no index store). They halved it, and the app is still Release, so the JS stays embedded and no Metro server is needed.
+- A cache hit swaps a plain-JS bundle into the cached `.app` with `expo export:embed`. That breaks if an app turns on `RCTUseAssetCatalog`; such an app needs a full build every run.
+- The full simulator log is about 256 MB per variant. Keep `device.log` trimmed to the variant's time window.
+- In a caller repo, `gh workflow run` can't find a dispatch-only workflow until the workflow is on the default branch.
