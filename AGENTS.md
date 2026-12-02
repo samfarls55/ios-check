@@ -73,6 +73,7 @@ Each of these cost a run to find. Keep them true when you change the scripts.
 
 - Inside a reusable workflow, `github.job_workflow_sha` is empty. Check the scripts out at `job.workflow_sha` from `job.workflow_repository`, or callers silently run `main` instead of their pinned tag.
 - A cold build takes about 35 min on the 3-core runner, so the job timeout is 60. Lower it and a run whose steps all pass gets cancelled.
+- Actions caches are branch-scoped: a run reads only its own branch's caches and the default branch's. Callers dispatch on feature branches and never on `main`, so a branch's first run is a cold build with 0 ccache hits, even when only JS changed (Kenna, 2026-12-02: 37 min cold; then 17.5 min from cache with the JS embedded in 59s). A native rebuild with a warm ccache only happens on a branch's second native change, and hasn't been timed.
 - The cold build is fast only because of the build settings in `build.sh` (dwarf, `-O0`/`-Onone`, singlefile, arm64 only, no index store). They halved it, and the app is still Release, so the JS stays embedded and no Metro server is needed.
 - A cache hit swaps a plain-JS bundle into the cached `.app` with `expo export:embed`. That breaks if an app turns on `RCTUseAssetCatalog`; such an app needs a full build every run.
 - The full simulator log is about 256 MB per variant. Keep `device.log` trimmed to the variant's time window.
