@@ -66,8 +66,9 @@ jobs:
       - name: Check out ios-check
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: samfarls55/ios-check
-          ref: ${{ github.job_workflow_sha }}
+          # The commit this workflow file came from, so scripts always match the caller's pin.
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
           path: .ios-check
           persist-credentials: false
 
@@ -96,7 +97,10 @@ jobs:
             require(require.resolve('@expo/fingerprint', { paths: [expo] }))
               .createFingerprintAsync(process.cwd(), { platforms: ['ios'] })
               .then((f) => console.log(f.hash));")
-          xcode=$(xcodebuild -version | head -1 | tr -d ' ')
+          # Read all of xcodebuild's output: piping it into head kills it with a broken pipe.
+          xcode=$(xcodebuild -version)
+          xcode=$(echo "${xcode%%$'
+'*}" | tr -d ' ')
           script=$(shasum -a 256 "$IOS_CHECK/build.sh" | cut -c1-12)
           echo "app=ios-check-app-$ImageOS-$xcode-$fingerprint-$script" >> "$GITHUB_OUTPUT"
           echo "fingerprint=$fingerprint" >> "$GITHUB_OUTPUT"
