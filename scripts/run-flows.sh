@@ -53,9 +53,7 @@ for variant in "${variants[@]}"; do
     --predicate "process == \"$executable\"" > "$dir/app.log" 2>&1 &
   logger=$!
 
-  # The first suite installs Maestro's XCTest driver; later suites reuse it.
-  [[ $variant == "${variants[0]}" ]] && driver=--reinstall-driver || driver=--no-reinstall-driver
-  (cd "$dir" && maestro --device "$UDID" test "$driver" \
+  (cd "$dir" && maestro --device "$UDID" test \
     --format junit --output "$dir/report.xml" \
     --test-output-dir "$dir" \
     --debug-output "$dir" \
