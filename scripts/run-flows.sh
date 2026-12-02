@@ -3,10 +3,10 @@
 # variant. Never stops early: each flow runs in each variant, and every result is recorded.
 #
 # Output, in $OUT/<variant>/<flow>/:
-#   takeScreenshot/*.png  the flow's named screenshots
-#   maestro.log           Maestro's console output
-#   on a failure also:    debug/ (Maestro's failure screenshot and command log),
-#                         hierarchy.json, app.log, device.log, crash reports
+#   *.png                 the flow's named screenshots
+#   maestro.log, debug/   Maestro's console output and timed command log
+#   on a failure also:    hierarchy.json, app.log, device.log, crash reports,
+#                         and Maestro's failure screenshot in debug/
 set -uo pipefail
 shopt -s nullglob
 
@@ -15,7 +15,8 @@ bundle_id=$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")
 executable=$(plutil -extract CFBundleExecutable raw "$app/Info.plist")
 
 flows=()
-for flow in "$FLOWS"/*.yaml "$FLOWS"/*.yml; do
+flows_dir=$(cd "$FLOWS" && pwd)
+for flow in "$flows_dir"/*.yaml "$flows_dir"/*.yml; do
   [[ "$(basename "$flow")" == config.y*ml ]] || flows+=("$flow")
 done
 if [[ ${#flows[@]} -eq 0 ]]; then
@@ -56,11 +57,12 @@ for variant in "${variants[@]}"; do
     logger=$!
     start=$SECONDS
 
-    maestro --device "$UDID" test \
+    # takeScreenshot saves relative to the working directory, so run from the flow's folder.
+    (cd "$dir" && maestro --device "$UDID" test \
       --test-output-dir "$dir" \
       --debug-output "$dir/debug" \
       --flatten-debug-output \
-      "$flow" > "$dir/maestro.log" 2>&1
+      "$flow" > "$dir/maestro.log" 2>&1)
     status=$?
     seconds=$((SECONDS - start))
     kill "$logger" 2> /dev/null
@@ -68,7 +70,7 @@ for variant in "${variants[@]}"; do
 
     if [[ $status -eq 0 ]]; then
       result=pass
-      rm -rf "$dir/app.log" "$dir/debug"
+      rm -f "$dir/app.log"
     else
       result=fail
       failed=$((failed + 1))

@@ -24,6 +24,8 @@ case "$1" in
     (cd ios && pod install) > "$log/pod-install.log" 2>&1 || { tail -80 "$log/pod-install.log"; exit 1; }
     pods=$((SECONDS - start))
 
+    # Release embeds the JS bundle. The overrides below only skip optimization and dSYMs,
+    # which cuts compile time without changing what the app does.
     workspace=$(ls -d ios/*.xcworkspace | head -1)
     scheme=$(basename "$workspace" .xcworkspace)
     ccache --zero-stats > /dev/null
@@ -35,21 +37,27 @@ case "$1" in
       -sdk iphonesimulator \
       -destination 'generic/platform=iOS Simulator' \
       -derivedDataPath "$RUNNER_TEMP/derived" \
+      -showBuildTimingSummary \
       ARCHS=arm64 \
       CODE_SIGNING_ALLOWED=NO \
       COMPILER_INDEX_STORE_ENABLE=NO \
+      DEBUG_INFORMATION_FORMAT=dwarf \
+      GCC_OPTIMIZATION_LEVEL=0 \
+      SWIFT_OPTIMIZATION_LEVEL=-Onone \
+      SWIFT_COMPILATION_MODE=singlefile \
       > "$log/xcodebuild.log" 2>&1; then
       grep -E 'error:|BUILD FAILED' "$log/xcodebuild.log" | head -40
       tail -60 "$log/xcodebuild.log"
       exit 1
     fi
     xcode=$((SECONDS - start))
-    ccache --show-stats > "$log/ccache.txt" || true
+    ccache --show-stats --verbose > "$log/ccache.txt" || true
+    sed -n '/Build Timing Summary/,$p' "$log/xcodebuild.log" | head -40
 
     rm -rf "$APP_DIR"
     mkdir -p "$APP_DIR"
     cp -R "$RUNNER_TEMP"/derived/Build/Products/Release-iphonesimulator/*.app "$APP_DIR/"
-    echo "Native build: pod install ${pods}s, xcodebuild ${xcode}s, ccache $(grep -m1 -i 'hit' "$log/ccache.txt" | tr -s ' ')" |
+    echo "Native build: pod install ${pods}s, xcodebuild ${xcode}s, ccache $(grep -m1 -E '^ *Hits:' "$log/ccache.txt" | tr -s ' ')" |
       tee "$log/summary.txt"
     ;;
 

@@ -17,4 +17,5 @@ fi
 
 echo "Simulator: $DEVICE on $runtime ($udid)"
 echo "UDID=$udid" >> "$GITHUB_ENV"
-xcrun simctl boot "$udid"
+# simctl boot blocks until the device is up (about 90s), so let it finish in the background.
+nohup xcrun simctl boot "$udid" > "$RUNNER_TEMP/simulator-boot.log" 2>&1 &
