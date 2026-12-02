@@ -30,7 +30,9 @@ case "$1" in
     scheme=$(basename "$workspace" .xcworkspace)
     ccache --zero-stats > /dev/null
     start=$SECONDS
-    if ! xcodebuild build \
+    # RN's ccache-clang.sh runs $CCACHE_BINARY, which pod install only sets as a build
+    # setting. Xcode doesn't pass build settings to the compiler, so export it here.
+    if ! CCACHE_BINARY=$(command -v ccache) xcodebuild build \
       -workspace "$workspace" \
       -scheme "$scheme" \
       -configuration Release \

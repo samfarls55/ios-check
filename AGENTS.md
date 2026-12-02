@@ -8,7 +8,7 @@ One reusable workflow, `.github/workflows/ios-check.yml`, and the scripts it run
 2. The native app is cached by its Expo fingerprint (`@expo/fingerprint`, iOS only) plus the runner image, Xcode version, and a hash of `build.sh`.
    - Cache miss: `build.sh prebuild`, restore `ios/Pods` and ccache, then `build.sh compile` (`pod install`, unsigned Release `xcodebuild` for the simulator, arm64 only). The `.app`, Pods, and ccache are saved.
    - Cache hit: `build.sh embed` bundles the current JS with `expo export:embed` into the cached `.app`. Hermes runs the plain JS bundle, so no `hermesc` is needed.
-3. `run-flows.sh` installs the app and runs every flow in `<flows>/` once per variant: `light`, `dark`, `largest-text` (`simctl ui content_size accessibility-extra-extra-extra-large`). It runs all flows to the end, then fails the job if any flow failed.
+3. `run-flows.sh` installs the app and runs all flows in `<flows>/` as one Maestro suite per variant: `light`, `dark`, `largest-text` (`simctl ui content_size accessibility-extra-extra-extra-large`). One suite per variant, because each Maestro start reinstalls its XCTest driver (~40s). Every flow runs to its end in every variant; the job fails afterwards if any flow failed.
 
 ## Inputs
 
@@ -30,16 +30,22 @@ The app must use npm (`package-lock.json`).
 - Artifact `ios-check`:
 
   ```
-  build/                         summary.txt, pod-install.log, xcodebuild.log, ccache.txt or export-embed.log
-  results.tsv                    flow, variant, pass|fail, seconds
-  <variant>/<flow>/
-    takeScreenshot/*.png         the flow's named screenshots
-    maestro.log
-    debug/, hierarchy.json,      only on failure: Maestro's failure screenshot and command log,
-    app.log, device.log, *.ips   the view hierarchy, the app's and device's logs, crash reports
+  build/                  summary.txt, pod-install.log, xcodebuild.log, ccache.txt or export-embed.log
+  results.tsv             flow, variant, pass|fail, seconds, first error line
+  <variant>/
+    maestro.log           console output; report.xml is the JUnit report
+    <flow>/*.png          the flow's named screenshots
+    <flow>/commands.json  every step with timing; a failed step adds its own screenshot and view hierarchy
+    app.log, device.log,  only when a flow in this variant failed: the app's and the device's logs,
+    *.ips                 and crash reports
   ```
 
-Flows name a screenshot after every step (`takeScreenshot: 01-today`), select elements by `id` (the React Native `testID`), and start with `launchApp: { clearState: true }`.
+## Flow conventions
+
+- Name the file after the flow (`open-person.yaml`) and leave out `name:`, so folders and results use the file name.
+- Select elements by `id` (the React Native `testID`).
+- Follow every step with a numbered `takeScreenshot` (`01-today`).
+- Start with `launchApp`. Add `clearState: true` only when the app keeps data on the device; it costs ~20s per flow per variant.
 
 ## Security rules
 

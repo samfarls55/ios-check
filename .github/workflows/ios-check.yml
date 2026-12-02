@@ -126,7 +126,7 @@ jobs:
         if: steps.app.outputs.cache-hit != 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          # ccache's default directory: Xcode doesn't pass CCACHE_DIR through to the compiler.
+          # ccache's default directory. RN's wrapper config wins over CCACHE_DIR-style user config.
           path: ~/Library/Caches/ccache
           key: ios-check-ccache-${{ steps.key.outputs.fingerprint }}-${{ github.run_id }}
           restore-keys: ios-check-ccache-
