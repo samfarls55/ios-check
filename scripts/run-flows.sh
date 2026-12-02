@@ -82,8 +82,10 @@ for flow in flows:
     failure = case.find("failure")
     if failure is None:
         failure = case.find("error")
-    text = "" if failure is None else (failure.get("message") or failure.text or "")
-    message = next(iter(text.strip().splitlines()), "failed")
+    message = ""
+    if failure is not None:
+        text = failure.get("message") or failure.text or ""
+        message = next(iter(text.strip().splitlines()), "failed")
     seconds = round(float(case.get("time") or 0))
     print(f"{flow}\t{variant}\t{'fail' if failure is not None else 'pass'}\t{seconds}\t{message}")
 PY
