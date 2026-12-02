@@ -4,7 +4,7 @@ One reusable workflow, `.github/workflows/ios-check.yml`, and the scripts it run
 
 ## How a run works
 
-1. `simulator.sh` starts booting the simulator early so it overlaps the build.
+1. `simulator.sh` starts booting the simulator in the background so it overlaps the build. `node_modules` is cached by `package-lock.json`; `npm ci` runs only on a miss.
 2. The native app is cached by its Expo fingerprint (`@expo/fingerprint`, iOS only) plus the runner image, Xcode version, and a hash of `build.sh`.
    - Cache miss: `build.sh prebuild`, restore `ios/Pods` and ccache, then `build.sh compile` (`pod install`, unsigned Release `xcodebuild` for the simulator, arm64 only). The `.app`, Pods, and ccache are saved.
    - Cache hit: `build.sh embed` bundles the current JS with `expo export:embed` into the cached `.app`. Hermes runs the plain JS bundle, so no `hermesc` is needed.
@@ -36,8 +36,8 @@ The app must use npm (`package-lock.json`).
     maestro.log           console output; report.xml is the JUnit report
     <flow>/*.png          the flow's named screenshots
     <flow>/commands.json  every step with timing; a failed step adds its own screenshot and view hierarchy
-    app.log, device.log,  only when a flow in this variant failed: the app's and the device's logs,
-    *.ips                 and crash reports
+    app.log, device.log,  only when a flow in this variant failed: the app's log (info and up), the
+    *.ips                 device's errors, faults, and SpringBoard lines, and crash reports
   ```
 
 ## Flow conventions

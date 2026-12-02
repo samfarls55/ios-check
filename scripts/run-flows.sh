@@ -49,7 +49,8 @@ for variant in "${variants[@]}"; do
   xcrun simctl ui "$UDID" appearance "$appearance"
   xcrun simctl ui "$UDID" content_size "$size"
   touch "$dir/.start"
-  xcrun simctl spawn "$UDID" log stream --style compact --level debug \
+  started=$(date '+%Y-%m-%d %H:%M:%S')
+  xcrun simctl spawn "$UDID" log stream --style compact --level info \
     --predicate "process == \"$executable\"" > "$dir/app.log" 2>&1 &
   logger=$!
 
@@ -91,7 +92,9 @@ for flow in flows:
 PY
 
   if grep -q $'\tfail\t' <(awk -F'\t' -v v="$variant" '$2 == v' "$results"); then
-    xcrun simctl spawn "$UDID" log show --last 10m --style compact > "$dir/device.log" 2>&1
+    # The whole device log runs to ~250 MB per variant; keep errors, faults, and SpringBoard.
+    xcrun simctl spawn "$UDID" log show --start "$started" --style compact \
+      --predicate 'messageType == error OR messageType == fault OR process == "SpringBoard"' > "$dir/device.log" 2>&1
     for report in ~/Library/Logs/DiagnosticReports/"$executable"*; do
       [[ "$report" -nt "$dir/.start" ]] && cp "$report" "$dir/"
     done
